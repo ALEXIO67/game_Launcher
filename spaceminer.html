@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Miner</title>
+    <style>
+        :root {
+            --bg-color: #050510;
+            --panel-bg: rgba(10, 20, 40, 0.85);
+            --neon-cyan: #00f3ff;
+            --neon-pink: #bc13fe;
+            --alert: #ff2a2a;
+            --gold: #ffd700;
+            --text-main: #e0e0ff;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Courier New', monospace;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 3px),
+                radial-gradient(white, rgba(255,255,255,.1) 1px, transparent 2px);
+            background-size: 550px 550px, 350px 350px;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+        }
+
+        /* Scanlines - Z-index fixed to not block clicks */
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+            z-index: 999;
+            opacity: 0.6;
+        }
+
+        #cockpit {
+            display: grid;
+            grid-template-columns: 280px 1fr 300px;
+            gap: 20px;
+            width: 95%;
+            max-width: 1400px;
+            margin-top: 20px;
+            margin-bottom: 20px;
+            z-index: 10;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid rgba(0, 243, 255, 0.3);
+            border-radius: 10px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.1);
+        }
+
+        .panel-header {
+            font-size: 1.2rem;
+            color: var(--neon-cyan);
+            border-bottom: 2px solid var(--neon-cyan);
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 5px var(--neon-cyan);
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            font-size: 1rem;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 5px;
+        }
+
+        .stat-val { font-weight: bold; color: white; }
+
+        .fuel-tank-wrapper {
+            height: 150px;
+            width: 100%;
+            border: 2px solid #555;
+            background: #111;
+            border-radius: 5px;
+            position: relative;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        #fuel-liquid {
+            position: absolute;
+            bottom: 0; left: 0; width: 100%;
+            height: 100%;
+            background: linear-gradient(to top, #ff2a2a, #ffcc00);
+            transition: height 0.3s ease-out, background 0.3s;
+            opacity: 0.9;
+        }
+        
+        .fuel-label {
+            position: absolute;
+            bottom: 5px;
+            width: 100%;
+            text-align: center;
+            font-weight: bold;
+            color: rgba(0,0,0,0.7);
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        #viewport {
+            min-height: 400px;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            border: 2px solid rgba(255,255,255,0.1);
+        }
+
+        #viewport::before { content: ""; position: absolute; top: 20px; left: 20px; width: 30px; height: 30px; border-top: 3px solid var(--neon-cyan); border-left: 3px solid var(--neon-cyan); }
+        #viewport::after { content: ""; position: absolute; bottom: 20px; right: 20px; width: 30px; height: 30px; border-bottom: 3px solid var(--neon-cyan); border-right: 3px solid var(--neon-cyan); }
+
+        #asteroid {
+            width: 280px;
+            height: 280px;
+            background: radial-gradient(circle at 30% 30%, #546e7a, #263238, #000);
+            border-radius: 50%;
+            cursor: crosshair;
+            box-shadow: inset -20px -20px 50px rgba(0,0,0,0.8), 0 0 20px rgba(0,243,255,0.2);
+            position: relative;
+            animation: rotateAsteroid 60s linear infinite;
+            transition: transform 0.1s;
+            z-index: 20;
+        }
+        
+        #asteroid:active { transform: scale(0.95); }
+
+        @keyframes rotateAsteroid { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        .particle {
+            position: fixed;
+            font-weight: bold;
+            font-size: 1.5rem;
+            color: var(--neon-pink);
+            pointer-events: none;
+            animation: floatHud 0.8s forwards;
+            text-shadow: 0 0 5px var(--neon-pink);
+            z-index: 1000;
+        }
+
+        @keyframes floatHud {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-80px) scale(1.5); opacity: 0; }
+        }
+
+        .sys-btn {
+            background: rgba(0, 243, 255, 0.05);
+            border: 1px solid var(--neon-cyan);
+            color: var(--neon-cyan);
+            padding: 15px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            font-family: inherit;
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: all 0.2s;
+            text-align: left;
+            position: relative;
+            width: 100%;
+        }
+
+        .sys-btn:hover:not(:disabled) {
+            background: var(--neon-cyan);
+            color: black;
+            box-shadow: 0 0 15px var(--neon-cyan);
+        }
+
+        .sys-btn:disabled {
+            border-color: #555;
+            color: #555;
+            cursor: not-allowed;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .sys-btn span { display: block; font-size: 0.8rem; opacity: 0.7; margin-top: 5px; text-transform: none; }
+
+        .sector-btn { border-color: var(--neon-pink); color: var(--neon-pink); }
+        .sector-btn:hover:not(:disabled) { background: var(--neon-pink); box-shadow: 0 0 15px var(--neon-pink); }
+
+        #refuel-btn {
+            margin-top: auto;
+            background: var(--alert);
+            color: white;
+            border: none;
+            text-align: center;
+        }
+        #refuel-btn:hover:not(:disabled) { background: #ff5555; box-shadow: 0 0 15px red; }
+
+        #nav-bar {
+            width: 100%; padding: 10px 20px;
+            display: flex; justify-content: space-between;
+            background: rgba(0,0,0,0.5);
+            z-index: 50;
+        }
+        
+        a { color: white; text-decoration: none; font-weight: bold; border: 1px solid white; padding: 5px 15px; }
+
+        .reset-btn {
+            background: none; border: 1px solid red; color: red; font-size: 0.8rem; cursor: pointer; padding: 5px 10px;
+        }
+        
+        /* Cheat Active Style */
+        .cheat-active {
+            box-shadow: 0 0 50px var(--gold) !important;
+            border: 2px solid var(--gold) !important;
+        }
+
+        @media(max-width: 900px) {
+            #cockpit { grid-template-columns: 1fr; }
+            #viewport { order: -1; min-height: 300px; }
+            .fuel-tank-wrapper { height: 60px; }
+            #fuel-liquid { width: 100%; height: 100%; position: static; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="scanlines"></div>
+
+    <div id="nav-bar">
+        <a href="launcher.html">&lt; LAUNCHER</a>
+        <button class="reset-btn" onclick="resetGame()">RESET SYSTEM</button>
+    </div>
+
+    <div id="cockpit">
+        
+        <div class="panel">
+            <div class="panel-header">Status Monitor</div>
+            
+            <div class="stat-row">
+                <span>CREDITS</span>
+                <span class="stat-val" style="color:var(--gold)">$<span id="money-val">0</span></span>
+            </div>
+            <div class="stat-row">
+                <span>CARGO</span>
+                <span class="stat-val"><span id="cargo-val">0</span> / <span id="max-cargo">20</span></span>
+            </div>
+            <div class="stat-row">
+                <span>SECTOR</span>
+                <span class="stat-val" id="sector-name" style="color:var(--neon-pink)">Dust Belt</span>
+            </div>
+
+            <div class="panel-header" style="margin-top: 20px; font-size: 1rem; border-bottom:none;">Fuel Cell</div>
+            <div class="fuel-tank-wrapper">
+                <div id="fuel-liquid"></div>
+                <div class="fuel-label"><span id="fuel-text">100</span>%</div>
+            </div>
+            <button id="refuel-btn" class="sys-btn" onclick="refuel()">Refuel (Cost: $20)</button>
+        </div>
+
+        <div class="panel" id="viewport">
+            <div style="position: absolute; top: 10px; color: rgba(255,255,255,0.4); font-size: 0.8rem;">TARGET: ASTEROID ALPHA</div>
+            <div id="asteroid" onmousedown="mineClick(event)"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">Upgrades</div>
+            
+            <button class="sys-btn" id="buy-drill" onclick="buyUpgrade('drill')">
+                Laser Drill Lvl <span id="lvl-drill">1</span>
+                <span id="cost-drill">Cost: $50</span>
+            </button>
+
+            <button class="sys-btn" id="buy-cargo" onclick="buyUpgrade('cargo')">
+                Cargo Hold Lvl <span id="lvl-cargo">1</span>
+                <span id="cost-cargo">Cost: $80</span>
+            </button>
+
+            <div class="panel-header" style="margin-top: 25px;">Navigation</div>
+            <div id="permits-container"></div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const sectors = {
+            dust: { name: "Dust Belt", val: 5, fuelCons: 2, color: '#546e7a' },
+            iron: { name: "Iron Core", val: 15, fuelCons: 5, color: '#8d6e63' },
+            crystal: { name: "Deep Crystal", val: 50, fuelCons: 10, color: '#7b1fa2' }
+        };
+
+        const initialState = {
+            money: 50, 
+            cargo: 0, 
+            fuel: 100,
+            maxCargo: 20, 
+            drillPower: 1,
+            sector: 'dust',
+            permits: { iron: false, crystal: false },
+            costs: { drill: 50, cargo: 80, iron: 300, crystal: 1000 },
+            isGodMode: false
+        };
+
+        let state = JSON.parse(JSON.stringify(initialState));
+
+        // --- CHEAT CODE SYSTEM (6 then 7) ---
+        let keyBuffer = "";
+        document.addEventListener('keydown', (e) => {
+            keyBuffer += e.key;
+            // Keep only the last 2 characters
+            if (keyBuffer.length > 2) keyBuffer = keyBuffer.slice(-2);
+
+            // Check for "67" combo
+            if (keyBuffer === "67") {
+                activateGodMode();
+                keyBuffer = ""; // Reset buffer
+            }
+        });
+
+        function activateGodMode() {
+            // Apply Cheat Stats
+            state.isGodMode = true;
+            state.money += 1000000;
+            state.maxCargo += 1000;
+            state.drillPower += 50;
+            state.fuel = 100;
+            state.permits.iron = true;
+            state.permits.crystal = true;
+
+            // Visual Notification
+            alert("⚠️ SYSTEM HACK DETECTED ⚠️\n\n>> GOD MODE ACTIVATED\n>> CREDITS ADDED\n>> PERMITS UNLOCKED");
+            
+            // Visual Effect
+            document.getElementById('cockpit').classList.add('cheat-active');
+            setTimeout(() => document.getElementById('cockpit').classList.remove('cheat-active'), 1000);
+
+            saveGame();
+            updateUI();
+        }
+
+        // --- SAVE SYSTEM ---
+        function loadGame() {
+            const saved = localStorage.getItem('SpaceMinerSave');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                state = { ...state, ...parsed };
+            }
+        }
+
+        function saveGame() {
+            localStorage.setItem('SpaceMinerSave', JSON.stringify(state));
+        }
+
+        function resetGame() {
+            if(confirm("Factory Reset: Wipe all progress?")) {
+                localStorage.removeItem('SpaceMinerSave');
+                location.reload();
+            }
+        }
+
+        // --- GAMEPLAY ---
+        function mineClick(e) {
+            if(e) e.preventDefault();
+
+            // God Mode: Infinite Fuel
+            if (!state.isGodMode && state.fuel < sectors[state.sector].fuelCons) {
+                flashAlert();
+                return;
+            }
+
+            if (state.cargo >= state.maxCargo) {
+                sellCargo();
+                return;
+            }
+
+            // Consumption
+            if (!state.isGodMode) {
+                state.fuel -= sectors[state.sector].fuelCons;
+            }
+
+            let found = Math.min(state.drillPower, state.maxCargo - state.cargo);
+            state.cargo += found;
+
+            createParticle(e.clientX, e.clientY, `+${found}`);
+            saveGame();
+            updateUI();
+        }
+
+        function createParticle(x, y, text) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.innerText = text;
+            p.style.left = (x - 10) + 'px'; 
+            p.style.top = (y - 40) + 'px';
+            document.body.appendChild(p);
+            setTimeout(() => p.remove(), 800);
+        }
+
+        function sellCargo() {
+            if (state.cargo === 0) return;
+            let earnings = state.cargo * sectors[state.sector].val;
+            state.money += earnings;
+            state.cargo = 0;
+            
+            const ast = document.getElementById('asteroid');
+            ast.style.filter = "brightness(2)";
+            setTimeout(() => ast.style.filter = "brightness(1)", 200);
+            
+            createParticle(window.innerWidth / 2, window.innerHeight / 2, `SOLD: $${earnings}`);
+            saveGame();
+            updateUI();
+        }
+
+        function refuel() {
+            // Free Refuel in God Mode
+            let cost = state.isGodMode ? 0 : 20;
+            
+            if (state.money >= cost && state.fuel < 100) {
+                state.money -= cost;
+                state.fuel = 100;
+                saveGame();
+                updateUI();
+            }
+        }
+
+        function flashAlert() {
+            const tank = document.querySelector('.fuel-tank-wrapper');
+            tank.style.borderColor = 'red';
+            setTimeout(() => tank.style.borderColor = '#555', 300);
+        }
+
+        function buyUpgrade(type) {
+            if (state.money >= state.costs[type]) {
+                state.money -= state.costs[type];
+                if (type === 'drill') {
+                    state.drillPower++;
+                    state.costs.drill = Math.floor(state.costs.drill * 1.8);
+                } else if (type === 'cargo') {
+                    state.maxCargo += 20;
+                    state.costs.cargo = Math.floor(state.costs.cargo * 1.5);
+                }
+                saveGame();
+                updateUI();
+            }
+        }
+
+        function unlockSector(s) {
+            if (!state.permits[s] && state.money >= state.costs[s]) {
+                state.money -= state.costs[s];
+                state.permits[s] = true;
+                state.sector = s;
+                saveGame();
+                updateUI();
+            } else if (state.permits[s]) {
+                state.sector = s;
+                saveGame();
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('money-val').innerText = Math.floor(state.money);
+            document.getElementById('cargo-val').innerText = state.cargo;
+            document.getElementById('max-cargo').innerText = state.maxCargo;
+            document.getElementById('sector-name').innerText = sectors[state.sector].name;
+            document.getElementById('fuel-text').innerText = Math.floor(state.fuel);
+
+            const fuelEl = document.getElementById('fuel-liquid');
+            fuelEl.style.height = state.fuel + "%";
+            
+            // Blue fuel if God Mode is active
+            if (state.isGodMode) fuelEl.style.background = "#00f3ff"; 
+            else if(state.fuel <= 20) fuelEl.style.background = "#ff0000";
+            else fuelEl.style.background = "linear-gradient(to top, #ff2a2a, #ffcc00)";
+
+            document.getElementById('refuel-btn').innerText = state.isGodMode ? "Refuel (FREE)" : "Refuel (Cost: $20)";
+            document.getElementById('refuel-btn').disabled = (!state.isGodMode && state.money < 20) || state.fuel >= 100;
+
+            const ast = document.getElementById('asteroid');
+            const color = sectors[state.sector].color;
+            ast.style.background = `radial-gradient(circle at 30% 30%, ${color}, #263238, #000)`;
+
+            document.getElementById('lvl-drill').innerText = state.drillPower;
+            document.getElementById('cost-drill').innerText = `Cost: $${state.costs.drill}`;
+            document.getElementById('buy-drill').disabled = state.money < state.costs.drill;
+
+            document.getElementById('lvl-cargo').innerText = state.maxCargo / 20;
+            document.getElementById('cost-cargo').innerText = `Cost: $${state.costs.cargo}`;
+            document.getElementById('buy-cargo').disabled = state.money < state.costs.cargo;
+
+            let pHTML = "";
+            
+            if(state.permits.iron) {
+                 pHTML += `<button class="sys-btn sector-btn" onclick="unlockSector('iron')" ${state.sector === 'iron' ? 'disabled' : ''}>Warp: Iron Core</button>`;
+            } else {
+                 pHTML += `<button class="sys-btn sector-btn" onclick="unlockSector('iron')" ${state.money < state.costs.iron ? 'disabled' : ''}>Buy Iron Coords <span>$${state.costs.iron}</span></button>`;
+            }
+
+            if(state.permits.crystal) {
+                 pHTML += `<button class="sys-btn sector-btn" onclick="unlockSector('crystal')" ${state.sector === 'crystal' ? 'disabled' : ''}>Warp: Crystal</button>`;
+            } else {
+                 pHTML += `<button class="sys-btn sector-btn" onclick="unlockSector('crystal')" ${state.money < state.costs.crystal ? 'disabled' : ''}>Buy Crystal Coords <span>$${state.costs.crystal}</span></button>`;
+            }
+
+            document.getElementById('permits-container').innerHTML = pHTML;
+        }
+
+        loadGame();
+        updateUI();
+
+    </script>
+</body>
+</html>
