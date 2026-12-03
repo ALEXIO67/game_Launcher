@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Central - OS</title>
+    <style>
+        :root {
+            --primary: #00f3ff; /* Default Cyan */
+            --bg-grad-1: #1e293b;
+            --bg-grad-2: #0f172a;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-grad-2);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: background 0.5s;
+        }
+
+        /* Dynamic Background */
+        .bg-glow {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at 50% 50%, var(--bg-grad-1) 0%, var(--bg-grad-2) 100%);
+            z-index: -1;
+            transition: 0.5s;
+        }
+
+        /* Top Bar */
+        .top-bar {
+            width: 100%;
+            padding: 20px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-sizing: border-box;
+            background: rgba(0,0,0,0.2);
+            backdrop-filter: blur(5px);
+        }
+
+        .credits-display {
+            font-family: 'Courier New', monospace;
+            font-size: 1.2rem;
+            color: var(--primary);
+            border: 1px solid var(--primary);
+            padding: 8px 15px;
+            border-radius: 5px;
+            background: rgba(0,0,0,0.3);
+            text-shadow: 0 0 10px var(--primary);
+        }
+
+        header {
+            text-align: center;
+            padding: 40px 20px;
+        }
+
+        header h1 {
+            font-size: 3.5rem;
+            margin: 0;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            color: white;
+            text-shadow: 0 0 20px var(--primary);
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            width: 90%;
+            max-width: 1200px;
+            padding-bottom: 50px;
+        }
+
+        .game-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 30px;
+            text-align: center;
+            backdrop-filter: blur(12px);
+            transition: transform 0.3s;
+            position: relative;
+        }
+
+        .game-card:hover {
+            transform: translateY(-10px);
+            border-color: var(--primary);
+            box-shadow: 0 0 30px var(--primary);
+        }
+
+        .btn-play {
+            display: inline-block;
+            padding: 12px 40px;
+            background: var(--primary);
+            color: #000;
+            text-decoration: none;
+            border-radius: 50px;
+            font-weight: bold;
+            text-transform: uppercase;
+            transition: 0.3s;
+            box-shadow: 0 0 15px var(--primary);
+        }
+
+        .btn-play:hover {
+            filter: brightness(1.2);
+            letter-spacing: 1px;
+        }
+
+        /* CUSTOMIZER SECTION */
+        .customizer {
+            width: 90%;
+            max-width: 800px;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid #555;
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 40px;
+            margin-bottom: 50px;
+        }
+
+        .customizer h3 { margin-top: 0; border-bottom: 1px solid #555; padding-bottom: 10px; }
+
+        .theme-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+        }
+
+        .theme-btn {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid white;
+            color: white;
+            padding: 15px;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border-radius: 8px;
+        }
+
+        .theme-btn:hover { background: rgba(255,255,255,0.2); }
+        
+        .color-dot {
+            width: 20px; height: 20px; border-radius: 50%; margin-bottom: 10px;
+            box-shadow: 0 0 10px currentColor;
+        }
+
+        .locked { opacity: 0.5; cursor: not-allowed; }
+
+    </style>
+</head>
+<body>
+
+    <div class="bg-glow"></div>
+
+    <div class="top-bar">
+        <div style="font-weight:bold; letter-spacing:1px;">SYSTEM OS v2.0</div>
+        <div class="credits-display">CREDITS: <span id="cred-val">0</span></div>
+    </div>
+
+    <header>
+        <h1 id="main-title">GAME HUB</h1>
+        <p style="color: #94a3b8;">Select Module</p>
+    </header>
+
+    <div class="container" id="game-list">
+        </div>
+
+    <div class="customizer">
+        <h3>SYSTEM CUSTOMIZATION</h3>
+        <p style="font-size: 0.9rem; color: #aaa;">Play games to earn credits.</p>
+        <div class="theme-grid" id="theme-list">
+            </div>
+    </div>
+
+    <script>
+        // 1. GAME LIST CONFIG
+        const games = [
+            { title: "Fast Farmer", desc: "Tycoon Simulation", icon: "🚜", link: "fsim.html" },
+            { title: "Space Miner", desc: "Vertical Extraction", icon: "💎", link: "spaceminer.html" },
+            { title: "Neon Defender", desc: "Action packed", icon: "🐱‍🏍", link: "spacefps.html" },
+			{ title: "Mage survivor", desc: "Infinite surviror", icon: "✨", link: "survivor.html" },
+			{ title: "Brainrot Defense", desc: "Tower defense", icon: "😂", link: "Td.html" },
+			
+
+        ];
+
+        // 2. THEME CONFIG
+        const themes = [
+            { id: 'cyan', name: 'Cyber Cyan', cost: 0, color: '#00f3ff', bg1: '#1e293b', bg2: '#0f172a' },
+            { id: 'green', name: 'Matrix Green', cost: 300, color: '#00ff00', bg1: '#001a00', bg2: '#000000' },
+            { id: 'purple', name: 'Neon Void', cost: 600, color: '#d500f9', bg1: '#2a0e3b', bg2: '#12001f' },
+            { id: 'gold', name: 'Royal Gold', cost: 1500, color: '#ffd700', bg1: '#3e2723', bg2: '#1a100e' },
+            { id: 'red', name: 'Alert Red', cost: 3000, color: '#ff2a2a', bg1: '#2b0000', bg2: '#000000' }
+        ];
+
+        // 3. LOAD SAVE DATA
+        let credits = Number(localStorage.getItem('LauncherCredits') || 0);
+        let unlockedThemes = JSON.parse(localStorage.getItem('UnlockedThemes') || '["cyan"]');
+        let currentTheme = localStorage.getItem('ActiveTheme') || 'cyan';
+
+        // 4. RENDER GAMES
+        document.getElementById('game-list').innerHTML = games.map(g => `
+            <div class="game-card">
+                <div style="font-size:3rem; margin-bottom:10px;">${g.icon}</div>
+                <h2>${g.title}</h2>
+                <p>${g.desc}</p>
+                <a href="${g.link}" class="btn-play">Launch</a>
+            </div>
+        `).join('');
+
+        // 5. RENDER THEMES
+        function renderThemes() {
+            const list = document.getElementById('theme-list');
+            list.innerHTML = themes.map(t => {
+                const isUnlocked = unlockedThemes.includes(t.id);
+                const isActive = currentTheme === t.id;
+                
+                let btnText = isUnlocked ? (isActive ? "ACTIVE" : "EQUIP") : `BUY ${t.cost}`;
+                let btnClass = isUnlocked ? "theme-btn" : "theme-btn locked";
+                if(isActive) btnClass += " active-theme";
+
+                // If locked and can't afford, keep locked style. If locked but can afford, remove locked style visually (optional)
+                if(!isUnlocked && credits >= t.cost) btnClass = "theme-btn"; 
+
+                return `
+                <button class="${btnClass}" onclick="handleTheme('${t.id}')">
+                    <div class="color-dot" style="background:${t.color}; color:${t.color}"></div>
+                    <strong>${t.name}</strong>
+                    <small>${btnText}</small>
+                </button>
+                `;
+            }).join('');
+            
+            document.getElementById('cred-val').innerText = credits;
+        }
+
+        // 6. HANDLE CLICKS
+        window.handleTheme = function(id) {
+            const theme = themes.find(t => t.id === id);
+            
+            if (unlockedThemes.includes(id)) {
+                // Equip
+                applyTheme(id);
+            } else {
+                // Buy
+                if (credits >= theme.cost) {
+                    if(confirm(`Buy ${theme.name} for ${theme.cost} credits?`)) {
+                        credits -= theme.cost;
+                        unlockedThemes.push(id);
+                        
+                        // Save
+                        localStorage.setItem('LauncherCredits', credits);
+                        localStorage.setItem('UnlockedThemes', JSON.stringify(unlockedThemes));
+                        
+                        renderThemes();
+                        applyTheme(id); // Auto equip on buy
+                    }
+                } else {
+                    alert(`Not enough credits! You need ${theme.cost - credits} more.`);
+                }
+            }
+        }
+
+        // 7. APPLY THEME VISUALLY
+        function applyTheme(id) {
+            const t = themes.find(th => th.id === id);
+            currentTheme = id;
+            localStorage.setItem('ActiveTheme', id);
+
+            // Update CSS Variables
+            document.documentElement.style.setProperty('--primary', t.color);
+            document.documentElement.style.setProperty('--bg-grad-1', t.bg1);
+            document.documentElement.style.setProperty('--bg-grad-2', t.bg2);
+            
+            renderThemes();
+        }
+
+        // Init
+        applyTheme(currentTheme);
+        
+        // Auto-refresh credits every second in case they change in other tabs
+        setInterval(() => {
+            const freshCredits = Number(localStorage.getItem('LauncherCredits') || 0);
+            if(freshCredits !== credits) {
+                credits = freshCredits;
+                document.getElementById('cred-val').innerText = credits;
+            }
+        }, 1000);
+
+    
+    // --- KONAMI CODE CHEAT ---
+        const cheatCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+        let cheatPos = 0;
+
+        document.addEventListener('keydown', (e) => {
+            // check if the key pressed matches the next key in the sequence
+            if (e.key === cheatCode[cheatPos]) {
+                cheatPos++;
+                
+                // If the whole code is entered correctly
+                if (cheatPos === cheatCode.length) {
+                    // 1. Add Credits
+                    credits += 5000;
+                    localStorage.setItem('LauncherCredits', credits);
+                    
+                    // 2. Update UI
+                    document.getElementById('cred-val').innerText = credits;
+                    renderThemes(); // Update buttons just in case
+                    
+                    // 3. Visual Feedback
+                    alert("★ KONAMI CODE ACTIVATED ★\n+5000 CREDITS");
+                    
+                    // Reset
+                    cheatPos = 0;
+                }
+            } else {
+                // If they mess up, reset the sequence
+                cheatPos = 0;
+            }
+        });
+        </script>
+</body>
+</html>

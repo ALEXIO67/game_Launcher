@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brainrot Defense: Skibidi vs Towers</title>
+    <style>
+        :root {
+            --bg-color: #0d0d15;
+            --panel-color: #1f1f2e;
+            --accent-color: #6c5ce7;
+            --highlight: #a29bfe;
+            --text-color: #fff;
+            --gold: #ffeaa7;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Verdana', sans-serif; /* Font più meme-friendly */
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-wrapper {
+            display: flex;
+            box-shadow: 0 0 30px rgba(108, 92, 231, 0.4);
+            border-radius: 16px;
+            overflow: hidden;
+            background-color: var(--panel-color);
+            border: 2px solid #333;
+        }
+
+        #canvas-container { position: relative; }
+
+        canvas {
+            display: block;
+            background-color: #2d3436;
+            cursor: none;
+        }
+
+        /* Notifiche stile "Achievement" */
+        #notification-bar {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(90deg, #ff7675, #d63031);
+            color: white;
+            padding: 10px 25px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-size: 14px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.3s;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            z-index: 100;
+        }
+
+        /* SIDEBAR */
+        #sidebar {
+            width: 280px;
+            padding: 20px;
+            background-color: var(--panel-color);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            border-left: 4px solid #000;
+        }
+
+        h1 { margin: 0; font-size: 26px; color: var(--highlight); text-align: center; text-transform: uppercase; letter-spacing: 2px; text-shadow: 2px 2px 0 #000; }
+        h3 { margin: 0 0 5px 0; font-size: 14px; color: #aaa; text-transform: uppercase; border-bottom: 1px solid #444; padding-bottom: 5px;}
+
+        .info-panel { background: rgba(0,0,0,0.4); padding: 15px; border-radius: 10px; }
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 15px; }
+        .value { font-weight: bold; color: var(--gold); }
+        .lives-val { color: #ff7675; }
+
+        /* NEGOZIO TORRI */
+        .tower-shop { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        
+        .shop-btn {
+            background: rgba(255,255,255,0.05);
+            border: 2px solid #444;
+            border-radius: 8px;
+            padding: 10px 5px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .shop-btn:hover { background: rgba(255,255,255,0.1); border-color: var(--highlight); }
+        .shop-btn.active { border-color: var(--gold); background: rgba(255, 234, 167, 0.1); transform: scale(1.05);}
+
+        .shop-icon { width: 24px; height: 24px; border-radius: 50%; margin-bottom: 5px; box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+        .shop-name { font-size: 11px; font-weight: bold; margin-bottom: 2px; }
+        .shop-cost { font-size: 10px; color: var(--gold); }
+
+        /* PULSANTI */
+        button.action-btn {
+            width: 100%; padding: 15px; border: none; border-radius: 8px;
+            font-weight: bold; cursor: pointer; text-transform: uppercase; font-size: 14px;
+            transition: transform 0.1s, filter 0.2s;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.4);
+        }
+        button.action-btn:active { transform: translateY(4px); box-shadow: none; }
+        
+        .btn-wave { background: var(--accent-color); color: white; margin-top: auto; }
+        .btn-wave:disabled { background: #555; cursor: not-allowed; transform: none; box-shadow: none; }
+        
+        .btn-upgrade { background: #00b894; color: white; margin-top: 10px; }
+        
+        /* Pannello Selezione (Invisibile se nulla selezionato) */
+        #selection-panel { opacity: 0.3; pointer-events: none; transition: opacity 0.2s; }
+        #selection-panel.active { opacity: 1; pointer-events: all; }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <div id="canvas-container">
+            <canvas id="gameCanvas" width="700" height="500"></canvas>
+            <div id="notification-bar">💀 BRAINROT MODE ACTIVATED 💀</div>
+        </div>
+
+        <aside id="sidebar">
+            <h1>Brainrot Defense</h1>
+
+            <div class="info-panel">
+                <div class="stat-row"><span>FANUM TAX (Oro):</span> <span id="ui-gold" class="value">150</span></div>
+                <div class="stat-row"><span>VITE:</span> <span id="ui-lives" class="value lives-val">20</span></div>
+                <div class="stat-row"><span>ONDATA:</span> <span id="ui-wave" class="value" style="color:white">0</span></div>
+            </div>
+
+            <div class="info-panel">
+                <h3>Shop</h3>
+                <div class="tower-shop">
+                    <div class="shop-btn active" onclick="selectBuildType('STANDARD')" id="btn-standard">
+                        <div class="shop-icon" style="background:#0984e3"></div>
+                        <span class="shop-name">Basic</span>
+                        <span class="shop-cost">50$</span>
+                    </div>
+                    <div class="shop-btn" onclick="selectBuildType('SNIPER')" id="btn-sniper">
+                        <div class="shop-icon" style="background:#00b894"></div>
+                        <span class="shop-name">Sniper</span>
+                        <span class="shop-cost">120$</span>
+                    </div>
+                    <div class="shop-btn" onclick="selectBuildType('RAPID')" id="btn-rapid">
+                        <div class="shop-icon" style="background:#e17055"></div>
+                        <span class="shop-name">Minigun</span>
+                        <span class="shop-cost">80$</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="selection-panel" class="info-panel">
+                <h3>Upgrade</h3>
+                <div class="stat-row"><span>Lv:</span> <span id="sel-level" class="value">1</span></div>
+                <div class="stat-row"><span>Dmg:</span> <span id="sel-damage" class="value">0</span></div>
+                
+                <button id="btn-upgrade" class="action-btn btn-upgrade" onclick="upgradeSelected()">
+                    MAXING <span id="upgrade-cost" style="font-size: 11px">(50)</span>
+                </button>
+            </div>
+
+            <button id="btn-wave" class="action-btn btn-wave" onclick="startNextWave()">LET HIM COOK (Start)</button>
+        </aside>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const TILE_SIZE = 50; // Caselle più grandi per gli emoji
+    const COLS = 14;
+    const ROWS = 10;
+
+    // --- CONFIGURAZIONE NEMICI (BRAINROT TYPES) ---
+    const ENEMY_TYPES = {
+        "SKIBIDI": { 
+            name: "Skibidi", emoji: "🚽", 
+            hpMult: 1, speed: 2, reward: 10, scale: 1 
+        },
+        "SIGMA": { 
+            name: "Sigma", emoji: "🗿", 
+            hpMult: 3.5, speed: 1, reward: 25, scale: 1.2 
+        },
+        "RIZZLER": { 
+            name: "Rizzler", emoji: "😏", 
+            hpMult: 0.8, speed: 3.5, reward: 15, scale: 0.9 
+        },
+        "OHIO_BOSS": { 
+            name: "Ohio Boss", emoji: "💀", 
+            hpMult: 15, speed: 0.6, reward: 100, scale: 1.5 
+        }
+    };
+
+    // --- CONFIGURAZIONE TORRI ---
+    const TOWER_TYPES = {
+        "STANDARD": { name: "Basic", color: "#0984e3", cost: 50, damage: 25, range: 3.5, cooldown: 40, projColor: "#0984e3", projSpeed: 8 },
+        "SNIPER":   { name: "Sniper", color: "#00b894", cost: 120, damage: 120, range: 7, cooldown: 100, projColor: "#fff", projSpeed: 15 },
+        "RAPID":    { name: "Minigun", color: "#e17055", cost: 80, damage: 10, range: 2.5, cooldown: 8, projColor: "#e17055", projSpeed: 10 }
+    };
+
+    // --- MAPPA (Layout Semplice) ---
+    // 0 = Erba, 1 = Strada (Path)
+    const mapGrid = [
+        [0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        [1,1,1,1,0,0,0,0,0,1,1,1,1,0],
+        [0,0,0,1,0,0,0,0,0,1,0,0,1,0],
+        [0,0,0,1,1,1,1,0,0,1,0,0,1,0],
+        [0,0,0,0,0,0,1,0,0,1,0,0,1,1], // Uscita a destra in basso
+        [0,0,0,0,0,0,1,1,1,1,0,0,0,0],
+        [0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        [0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        [0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+        [0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    ];
+    
+    // Punti di svolta per il movimento
+    const waypoints = [
+        {x: 0, y: 1}, {x: 3, y: 1}, {x: 3, y: 3}, {x: 6, y: 3}, 
+        {x: 6, y: 5}, {x: 9, y: 5}, {x: 9, y: 1}, {x: 12, y: 1}, {x: 12, y: 4}, {x: 14, y: 4}
+    ];
+
+    // --- GAME STATE ---
+    let gold = 150;
+    let lives = 20;
+    let wave = 0;
+    let waveActive = false;
+    let enemies = [];
+    let towers = [];
+    let projectiles = [];
+    
+    let selectedBuildType = "STANDARD";
+    let selectedTower = null;
+    let mouseGridPos = { c: -1, r: -1 };
+
+    // --- CLASSI ---
+
+    class Enemy {
+        constructor(typeKey, waveMultiplier) {
+            this.type = typeKey;
+            const data = ENEMY_TYPES[typeKey];
+            
+            this.emoji = data.emoji;
+            this.maxHp = Math.floor((20 + (wave * 5)) * data.hpMult); // Vita scala con le ondate
+            this.hp = this.maxHp;
+            this.speed = data.speed;
+            this.reward = data.reward;
+            this.scale = data.scale; // Dimensione emoji
+
+            this.wpIndex = 0;
+            this.x = waypoints[0].x * TILE_SIZE;
+            this.y = waypoints[0].y * TILE_SIZE;
+            this.alive = true;
+            
+            // Animazione "wobble" (oscillazione)
+            this.animOffset = Math.random() * 10; 
+        }
+
+        move() {
+            if (!this.alive) return;
+            let target = waypoints[this.wpIndex + 1];
+            if (!target) {
+                this.alive = false;
+                takeDamageBase();
+                return;
+            }
+
+            let tx = target.x * TILE_SIZE;
+            let ty = target.y * TILE_SIZE;
+            let dx = tx - this.x;
+            let dy = ty - this.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            if (dist < this.speed) {
+                this.x = tx;
+                this.y = ty;
+                this.wpIndex++;
+            } else {
+                this.x += (dx / dist) * this.speed;
+                this.y += (dy / dist) * this.speed;
+            }
+        }
+
+        draw() {
+            if (!this.alive) return;
+            let cx = this.x + TILE_SIZE/2;
+            let cy = this.y + TILE_SIZE/2;
+
+            // Barra Vita
+            let hpPct = this.hp / this.maxHp;
+            ctx.fillStyle = 'black';
+            ctx.fillRect(this.x + 5, this.y - 5, TILE_SIZE - 10, 5);
+            ctx.fillStyle = hpPct < 0.3 ? '#ff7675' : '#55efc4';
+            ctx.fillRect(this.x + 5, this.y - 5, (TILE_SIZE - 10) * hpPct, 5);
+
+            // Disegna Emoji
+            ctx.font = `${30 * this.scale}px Arial`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            
+            // Effetto oscillazione mentre camminano
+            let wobble = Math.sin((Date.now() / 150) + this.animOffset) * 3;
+            ctx.fillText(this.emoji, cx, cy + wobble);
+        }
+    }
+
+    class Tower {
+        constructor(c, r, typeKey) {
+            this.c = c; this.r = r; this.type = typeKey;
+            const bp = TOWER_TYPES[typeKey];
+            this.name = bp.name; this.color = bp.color;
+            this.damage = bp.damage; this.range = bp.range;
+            this.maxCooldown = bp.cooldown;
+            this.projColor = bp.projColor; this.projSpeed = bp.projSpeed;
+            this.level = 1; this.cooldown = 0;
+        }
+
+        upgrade() {
+            let cost = Math.floor(TOWER_TYPES[this.type].cost * 0.8 * this.level);
+            if (gold >= cost) {
+                gold -= cost;
+                this.level++;
+                this.damage = Math.floor(this.damage * 1.3); // +30% danno
+                this.range += 0.2;
+                notify("Mewing Streak increased! (Lv." + this.level + ")", "success");
+                updateUI();
+                updateSelectionUI();
+            } else {
+                notify("Non hai abbastanza Fanum Tax!", "error");
+            }
+        }
+
+        draw() {
+            let x = this.c * TILE_SIZE;
+            let y = this.r * TILE_SIZE;
+            
+            // Base Torre
+            ctx.fillStyle = '#2d3436';
+            ctx.fillRect(x+5, y+5, TILE_SIZE-10, TILE_SIZE-10);
+
+            // Corpo Torre
+            ctx.fillStyle = this.color;
+            if(this.type === "SNIPER") {
+                // Triangolo
+                ctx.beginPath();
+                ctx.moveTo(x + TILE_SIZE/2, y + 10);
+                ctx.lineTo(x + TILE_SIZE - 10, y + TILE_SIZE - 10);
+                ctx.lineTo(x + 10, y + TILE_SIZE - 10);
+                ctx.fill();
+            } else if (this.type === "RAPID") {
+                 // Quadrato
+                 ctx.fillRect(x+12, y+12, TILE_SIZE-24, TILE_SIZE-24);
+            } else {
+                 // Cerchio
+                 ctx.beginPath();
+                 ctx.arc(x+TILE_SIZE/2, y+TILE_SIZE/2, 12, 0, Math.PI*2);
+                 ctx.fill();
+            }
+
+            // Livello
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 12px Arial';
+            ctx.fillText(this.level, x+TILE_SIZE/2, y+TILE_SIZE/2 + 4);
+
+            // Selezione
+            if(selectedTower === this) {
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(x+TILE_SIZE/2, y+TILE_SIZE/2, this.range * TILE_SIZE, 0, Math.PI*2);
+                ctx.stroke();
+            }
+        }
+    }
+
+    class Projectile {
+        constructor(x, y, target, damage, speed, color) {
+            this.x = x; this.y = y; this.target = target;
+            this.damage = damage; this.speed = speed; this.color = color;
+            this.active = true;
+        }
+        update() {
+            if(!this.target.alive) { this.active = false; return; }
+            let tx = this.target.x + TILE_SIZE/2;
+            let ty = this.target.y + TILE_SIZE/2;
+            let dx = tx - this.x; let dy = ty - this.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            
+            if(dist < this.speed) {
+                this.target.hp -= this.damage;
+                if(this.target.hp <= 0) {
+                    this.target.alive = false;
+                    gold += this.target.reward;
+                    updateUI();
+                    if(selectedTower) updateSelectionUI();
+                }
+                this.active = false;
+            } else {
+                this.x += (dx/dist)*this.speed;
+                this.y += (dy/dist)*this.speed;
+            }
+        }
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, 4, 0, Math.PI*2);
+            ctx.fill();
+        }
+    }
+
+    // --- LOGICA ONDATE (SPAWN SYSTEM) ---
+    function startNextWave() {
+        if (waveActive) return;
+        wave++;
+        waveActive = true;
+        
+        const btn = document.getElementById('btn-wave');
+        btn.disabled = true;
+        btn.innerText = "SKIBIDI INVASION...";
+        
+        let enemiesQueue = [];
+        
+        // --- LOGICA DI COMPOSIZIONE ONDATA ---
+        
+        // Boss ogni 5 ondate
+        if (wave % 5 === 0) {
+            notify("⚠️ OHIO BOSS APPROACHING ⚠️", "error");
+            enemiesQueue.push("OHIO_BOSS");
+            // Aggiunge alcuni minions
+            for(let i=0; i<5; i++) enemiesQueue.push("SKIBIDI");
+        } else {
+            // Ondate normali
+            let count = 5 + (wave * 2);
+            for(let i=0; i < count; i++) {
+                let rand = Math.random();
+                
+                // Distribuzione probabilità in base all'ondata
+                if (wave < 3) {
+                    enemiesQueue.push("SKIBIDI"); // Solo base all'inizio
+                } else if (wave < 6) {
+                    // Mix Skibidi e Sigma
+                    enemiesQueue.push(rand > 0.8 ? "SIGMA" : "SKIBIDI");
+                } else {
+                    // Mix totale
+                    if (rand > 0.9) enemiesQueue.push("SIGMA");
+                    else if (rand > 0.7) enemiesQueue.push("RIZZLER");
+                    else enemiesQueue.push("SKIBIDI");
+                }
+            }
+        }
+
+        updateUI();
+
+        let spawnedCount = 0;
+        let spawnInterval = setInterval(() => {
+            if (spawnedCount < enemiesQueue.length) {
+                let type = enemiesQueue[spawnedCount];
+                enemies.push(new Enemy(type, wave));
+                spawnedCount++;
+            } else {
+                clearInterval(spawnInterval);
+            }
+        }, 800); // Tempo tra uno spawn e l'altro
+    }
+
+    // --- INPUT GESTIONE ---
+    function selectBuildType(type) {
+        selectedBuildType = type;
+        selectedTower = null;
+        updateSelectionUI();
+        document.querySelectorAll('.shop-btn').forEach(b => b.classList.remove('active'));
+        if(type==='STANDARD') document.getElementById('btn-standard').classList.add('active');
+        if(type==='SNIPER') document.getElementById('btn-sniper').classList.add('active');
+        if(type==='RAPID') document.getElementById('btn-rapid').classList.add('active');
+    }
+
+    canvas.addEventListener('mousemove', e => {
+        const rect = canvas.getBoundingClientRect();
+        mouseGridPos.c = Math.floor((e.clientX - rect.left) / TILE_SIZE);
+        mouseGridPos.r = Math.floor((e.clientY - rect.top) / TILE_SIZE);
+    });
+
+    canvas.addEventListener('mousedown', e => {
+        const rect = canvas.getBoundingClientRect();
+        const c = Math.floor((e.clientX - rect.left) / TILE_SIZE);
+        const r = Math.floor((e.clientY - rect.top) / TILE_SIZE);
+        
+        if (c<0 || c>=COLS || r<0 || r>=ROWS) return;
+
+        // Seleziona Torre
+        const clicked = towers.find(t => t.c === c && t.r === r);
+        if (clicked) {
+            selectedTower = clicked;
+            document.querySelectorAll('.shop-btn').forEach(b => b.classList.remove('active'));
+            updateSelectionUI();
+            return;
+        }
+
+        // Piazza Torre
+        if (mapGrid[r][c] === 1) {
+            notify("Bro, that's the path...", "error");
+            return;
+        }
+        
+        // Deseleziona se clicchi erba vuota e poi costruisci
+        selectedTower = null; 
+        updateSelectionUI();
+        selectBuildType(selectedBuildType); // Riattiva l'UI del tasto shop
+
+        const bp = TOWER_TYPES[selectedBuildType];
+        if (gold >= bp.cost) {
+            gold -= bp.cost;
+            towers.push(new Tower(c, r, selectedBuildType));
+            notify("Tower Placed (W Rizz)", "success");
+            updateUI();
+        } else {
+            notify("No money, no honey.", "error");
+        }
+    });
+
+    // --- HELPER UI ---
+    function updateUI() {
+        document.getElementById('ui-gold').innerText = gold;
+        document.getElementById('ui-wave').innerText = wave;
+        document.getElementById('ui-lives').innerText = lives;
+    }
+
+    function updateSelectionUI() {
+        const p = document.getElementById('selection-panel');
+        if(selectedTower) {
+            p.classList.add('active');
+            document.getElementById('sel-level').innerText = selectedTower.level;
+            document.getElementById('sel-damage').innerText = selectedTower.damage;
+            let cost = Math.floor(TOWER_TYPES[selectedTower.type].cost * 0.8 * selectedTower.level);
+            document.getElementById('upgrade-cost').innerText = `(${cost}$)`;
+        } else {
+            p.classList.remove('active');
+        }
+    }
+
+    function upgradeSelected() {
+        if(selectedTower) selectedTower.upgrade();
+    }
+
+    function notify(msg, type) {
+        const bar = document.getElementById('notification-bar');
+        bar.innerText = msg;
+        bar.style.opacity = 1;
+        bar.style.transform = "translateX(-50%) translateY(0)";
+        bar.style.background = type === "error" ? "linear-gradient(90deg, #d63031, #e17055)" : "linear-gradient(90deg, #00b894, #0984e3)";
+        
+        setTimeout(() => {
+            bar.style.opacity = 0;
+            bar.style.transform = "translateX(-50%) translateY(-20px)";
+        }, 2000);
+    }
+
+    function takeDamageBase() {
+        lives--;
+        notify("L + Ratio + Base Hit!", "error");
+        updateUI();
+        if(lives <= 0) {
+            alert("GAME OVER! You lost all your aura.");
+            location.reload();
+        }
+    }
+
+    // --- GAME LOOP ---
+    function loop() {
+        // Logic
+        enemies.forEach(e => e.move());
+        enemies = enemies.filter(e => e.alive);
+        
+        projectiles.forEach(p => p.update());
+        projectiles = projectiles.filter(p => p.active);
+
+        towers.forEach(t => {
+            if(t.cooldown > 0) t.cooldown--;
+            else {
+                for(let e of enemies) {
+                    let dx = (t.c*TILE_SIZE+TILE_SIZE/2) - (e.x+TILE_SIZE/2);
+                    let dy = (t.r*TILE_SIZE+TILE_SIZE/2) - (e.y+TILE_SIZE/2);
+                    if(Math.sqrt(dx*dx+dy*dy) <= t.range*TILE_SIZE) {
+                        projectiles.push(new Projectile(t.c*TILE_SIZE+TILE_SIZE/2, t.r*TILE_SIZE+TILE_SIZE/2, e, t.damage, t.projSpeed, t.projColor));
+                        t.cooldown = t.maxCooldown;
+                        break;
+                    }
+                }
+            }
+        });
+
+        // End Wave Check (Hack veloce)
+        if(waveActive && enemies.length === 0) {
+            setTimeout(() => {
+                if(enemies.length === 0 && waveActive) {
+                    waveActive = false;
+                    const btn = document.getElementById('btn-wave');
+                    btn.disabled = false;
+                    btn.innerText = "COOK NEXT WAVE";
+                    notify("Wave Cleared! (Sigma Grindset)", "success");
+                }
+            }, 1500);
+        }
+
+        // Draw
+        ctx.clearRect(0,0, canvas.width, canvas.height);
+        
+        // Map
+        for(let r=0; r<ROWS; r++){
+            for(let c=0; c<COLS; c++){
+                if(mapGrid[r][c] === 1) {
+                    ctx.fillStyle = '#636e72'; // Strada Grigia
+                    ctx.fillRect(c*TILE_SIZE, r*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                } else {
+                    ctx.strokeStyle = '#353b48';
+                    ctx.strokeRect(c*TILE_SIZE, r*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+
+        // Ghost
+        if(!selectedTower && mouseGridPos.c >= 0 && mapGrid[mouseGridPos.r]?.[mouseGridPos.c] === 0) {
+            let bp = TOWER_TYPES[selectedBuildType];
+            let x = mouseGridPos.c * TILE_SIZE;
+            let y = mouseGridPos.r * TILE_SIZE;
+            ctx.fillStyle = 'rgba(255,255,255,0.1)';
+            ctx.fillRect(x,y,TILE_SIZE,TILE_SIZE);
+            ctx.beginPath();
+            ctx.strokeStyle = bp.color;
+            ctx.arc(x+TILE_SIZE/2, y+TILE_SIZE/2, bp.range*TILE_SIZE, 0, Math.PI*2);
+            ctx.stroke();
+        }
+
+        towers.forEach(t => t.draw());
+        enemies.forEach(e => e.draw());
+        projectiles.forEach(p => p.draw());
+
+        requestAnimationFrame(loop);
+    }
+
+    loop();
+</script>
+</body>
+</html>

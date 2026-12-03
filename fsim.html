@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fast Farmer - Optimized</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f0f4c3; display: flex; flex-direction: column; align-items: center; margin: 0; }
+        #menu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; color: white; }
+        .btn-start { padding: 15px 60px; font-size: 1.8rem; background: #689f38; color: white; border: none; border-radius: 50px; cursor: pointer; font-weight: bold; }
+        #game-container { display: none; flex-direction: row; gap: 30px; padding: 40px; max-width: 1200px; flex-wrap: wrap; justify-content: center; }
+        .main-area { display: flex; flex-direction: column; align-items: center; }
+        #stats { background: white; padding: 15px 30px; border-radius: 50px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); margin-bottom: 20px; font-weight: bold; font-size: 1.5rem; color: #2e7d32; border: 2px solid #81c784; text-align: center; }
+        #seed-selector { display: flex; gap: 10px; margin-bottom: 20px; background: white; padding: 10px; border-radius: 15px; }
+        .seed-option { padding: 10px; border: 2px solid #ddd; border-radius: 10px; cursor: pointer; opacity: 0.4; pointer-events: none; position: relative; width: 60px; text-align: center; }
+        .seed-option.unlocked { opacity: 1; pointer-events: auto; }
+        .seed-option.active { border-color: #689f38; background: #f1f8e9; }
+        #farm-grid { display: grid; grid-template-columns: repeat(4, 100px); grid-gap: 12px; background: #795548; padding: 20px; border-radius: 15px; border: 5px solid #5d4037; }
+        .plot { width: 100px; height: 100px; background-color: #8d6e63; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; font-size: 2rem; border: 1px solid rgba(0,0,0,0.2); transition: background-color 0.2s; }
+        .plot.growing { background-color: #aed581; }
+        .plot.ready { background-color: #ffd54f; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+        #shop { background: #fff; padding: 20px; border-radius: 15px; width: 340px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .upgrade-item { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
+        .upgrade-item button { padding: 8px; background: #fb8c00; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .upgrade-item button:disabled { background: #ccc; }
+        .timer { font-size: 0.8rem; font-weight: bold; color: #33691e; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-overlay">
+        <h1>🚜 FAST FARMER: LITE</h1>
+        <button class="btn-start" onclick="startGame()">START</button>
+    </div>
+
+    <div id="game-container">
+        <div class="main-area">
+            <div id="stats">
+                💰 Balance: $<span id="money-display">30</span>
+                <div style="font-size: 0.8rem; color: #e91e63;">Multiplier: <span id="mult-display">1.0</span>x</div>
+            </div>
+
+            <div id="seed-selector">
+                <div id="seed-wheat" class="seed-option unlocked active" onclick="selectSeed('wheat')">🌾</div>
+                <div id="seed-carrot" class="seed-option" onclick="selectSeed('carrot')">🥕</div>
+                <div id="seed-tomato" class="seed-option" onclick="selectSeed('tomato')">🍅</div>
+                <div id="seed-corn" class="seed-option" onclick="selectSeed('corn')">🌽</div>
+            </div>
+
+            <div id="farm-grid"></div>
+        </div>
+
+        <div id="shop">
+            <h3 style="margin-top:0">🛠️ Upgrades</h3>
+            <div id="permit-section"></div>
+            <div class="upgrade-item">
+                <span>🧪 Fertilizer (Speed)</span>
+                <button id="btn-speed" onclick="buyUpgrade('speed')"></button>
+            </div>
+            <div class="upgrade-item">
+                <span>🏗️ Expand Plot</span>
+                <button id="btn-expand" onclick="buyUpgrade('expand')"></button>
+            </div>
+            <button id="btn-rebirth" onclick="performRebirth()" style="width:100%; padding:10px; background:#9c27b0; color:white; border:none; border-radius:5px; font-weight:bold;"></button>
+            <button onclick="resetGame()" style="margin-top:20px; width:100%; background:none; border:none; color:red; cursor:pointer; font-size:0.7rem;">Delete Save</button>
+        </div>
+    </div>
+
+    <script>
+        const plantTypes = {
+            wheat:  { icon: "🌾", cost: 10,  time: 5,  value: 25 },
+            carrot: { icon: "🥕", cost: 25,  time: 8,  value: 70, pCost: 150 },
+            tomato: { icon: "🍅", cost: 60,  time: 12, value: 180, pCost: 400 },
+            corn:   { icon: "🌽", cost: 150, time: 20, value: 500, pCost: 1000 }
+        };
+
+        let state = {
+            money: 30, numPlots: 2, rebirths: 0, mult: 1.0, speedB: 0,
+            costs: { speed: 40, expand: 100 },
+            permits: { carrot: false, tomato: false, corn: false }
+        };
+
+        let selectedSeed = 'wheat';
+        let plots = [];
+        const gridEl = document.getElementById('farm-grid');
+
+        // LAG FIX: Build the grid once and store references to elements
+        function initGrid() {
+            gridEl.innerHTML = '';
+            plots = [];
+            for (let i = 0; i < 16; i++) {
+                const div = document.createElement('div');
+                div.className = 'plot';
+                div.style.display = i < state.numPlots ? 'flex' : 'none';
+                div.onclick = () => handlePlotClick(i);
+                
+                const plotObj = {
+                    el: div,
+                    state: 'empty',
+                    timer: 0,
+                    type: null,
+                    interval: null
+                };
+                plots.push(plotObj);
+                gridEl.appendChild(div);
+            }
+        }
+
+        function handlePlotClick(i) {
+            const p = plots[i];
+            const plant = plantTypes[selectedSeed];
+
+            if (p.state === 'empty' && state.money >= plant.cost) {
+                state.money -= plant.cost;
+                p.state = 'growing';
+                p.type = selectedSeed;
+                p.timer = Math.max(1, plant.time - state.speedB);
+                updatePlotUI(i);
+                
+                p.interval = setInterval(() => {
+                    p.timer--;
+                    if (p.timer <= 0) {
+                        p.state = 'ready';
+                        clearInterval(p.interval);
+                    }
+                    updatePlotUI(i);
+                }, 1000);
+            } else if (p.state === 'ready') {
+                state.money += Math.floor(plantTypes[p.type].value * state.mult);
+                p.state = 'empty';
+                p.type = null;
+                updatePlotUI(i);
+                saveGame();
+            }
+            updateStats();
+        }
+
+        // LAG FIX: Targeted UI updates
+        function updatePlotUI(i) {
+            const p = plots[i];
+            p.el.className = `plot ${p.state}`;
+            if (p.state === 'empty') p.el.innerHTML = "🟫";
+            else if (p.state === 'growing') p.el.innerHTML = `🌱 <div class="timer">${p.timer}s</div>`;
+            else if (p.state === 'ready') p.el.innerHTML = plantTypes[p.type].icon;
+        }
+
+        function updateStats() {
+            document.getElementById('money-display').innerText = Math.floor(state.money);
+            document.getElementById('mult-display').innerText = state.mult.toFixed(1);
+            document.getElementById('btn-speed').innerText = `Upgrade: $${state.costs.speed}`;
+            document.getElementById('btn-speed').disabled = state.money < state.costs.speed;
+            document.getElementById('btn-expand').innerText = `Buy Plot: $${state.costs.expand}`;
+            document.getElementById('btn-expand').disabled = state.money < state.costs.expand || state.numPlots >= 16;
+            document.getElementById('btn-rebirth').innerText = `REBIRTH ($1000)`;
+            document.getElementById('btn-rebirth').disabled = state.money < 1000;
+
+            // Update Permits
+            let pHTML = "";
+            ['carrot', 'tomato', 'corn'].forEach(k => {
+                if (!state.permits[k]) {
+                    pHTML += `<div class="upgrade-item"><span>${plantTypes[k].icon} Permit</span>
+                        <button onclick="buyPermit('${k}')" ${state.money < plantTypes[k].pCost ? 'disabled' : ''}>$${plantTypes[k].pCost}</button></div>`;
+                }
+                document.getElementById('seed-' + k).className = `seed-option ${state.permits[k] ? 'unlocked' : ''} ${selectedSeed === k ? 'active' : ''}`;
+            });
+            document.getElementById('permit-section').innerHTML = pHTML;
+            
+            // Show/Hide plots based on count
+            plots.forEach((p, idx) => p.el.style.display = idx < state.numPlots ? 'flex' : 'none');
+        }
+
+        function buyPermit(k) {
+            if (state.money >= plantTypes[k].pCost) {
+                state.money -= plantTypes[k].pCost;
+                state.permits[k] = true;
+                saveGame();
+                updateStats();
+            }
+        }
+
+        function buyUpgrade(type) {
+            if (state.money >= state.costs[type]) {
+                state.money -= state.costs[type];
+                if (type === 'speed') {
+                    state.speedB++;
+                    state.costs.speed = Math.floor(state.costs.speed * 1.8);
+                } else {
+                    state.numPlots++;
+                    state.costs.expand = Math.floor(state.costs.expand * 1.5);
+                }
+                saveGame();
+                updateStats();
+            }
+        }
+
+        function selectSeed(s) { selectedSeed = s; updateStats(); }
+
+        function performRebirth() {
+            if (state.money >= 1000) {
+                state.rebirths++;
+                state.mult *= 1.5;
+                state.money = 30;
+                state.numPlots = 2;
+                state.speedB = 0;
+                state.costs = { speed: 40, expand: 100 };
+                plots.forEach((p, i) => { clearInterval(p.interval); p.state = 'empty'; updatePlotUI(i); });
+                saveGame();
+                updateStats();
+            }
+        }
+
+        function saveGame() { localStorage.setItem('FF_Lite_Save', JSON.stringify(state)); }
+        function loadGame() {
+            const saved = localStorage.getItem('FF_Lite_Save');
+            if (saved) state = Object.assign(state, JSON.parse(saved));
+        }
+        function startGame() {
+            loadGame();
+            document.getElementById('menu-overlay').style.display = 'none';
+            document.getElementById('game-container').style.display = 'flex';
+            initGrid();
+            updateStats();
+            plots.forEach((_, i) => updatePlotUI(i));
+        }
+        function resetGame() { if(confirm("Clear data?")) { localStorage.removeItem('FF_Lite_Save'); location.reload(); } }
+    </script>
+	<script>setInterval(()=>{let c=Number(localStorage.getItem('LauncherCredits')||0);localStorage.setItem('LauncherCredits',c+1);},1000);</script>
+</body>
+<script>setInterval(()=>{let c=Number(localStorage.getItem('LauncherCredits')||0);localStorage.setItem('LauncherCredits',c+1);},1000);</script>
+</html>
